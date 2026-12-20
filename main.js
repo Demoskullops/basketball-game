@@ -496,7 +496,15 @@ function atisHizi() {
   };
 }
 
-canvas.addEventListener("mousedown", e => {
+// Touch and mouse position inside the canvas
+function konum(e) {
+  const kutu = canvas.getBoundingClientRect();
+  return { offsetX: e.clientX - kutu.left, offsetY: e.clientY - kutu.top };
+}
+
+canvas.addEventListener("pointerdown", ev => {
+  ev.preventDefault();
+  const e = konum(ev);
   sesBaslat();
   if (mod === null && bekleyenMod !== null) {   // ball selection screen
     for (const b of topButonlari()) {
@@ -518,14 +526,19 @@ canvas.addEventListener("mousedown", e => {
   }
   if (bitti) { mod = null; return; }
   if (!elde) return;
+  canvas.setPointerCapture(ev.pointerId);
   baslangic = { x: e.offsetX, y: e.offsetY };
   fare = baslangic;
 });
-canvas.addEventListener("mousemove", e => {
+canvas.addEventListener("pointermove", ev => {
+  const e = konum(ev);
   if (baslangic) fare = { x: e.offsetX, y: e.offsetY };
 });
-canvas.addEventListener("mouseup", () => {
+canvas.addEventListener("pointercancel", () => { baslangic = null; });
+canvas.addEventListener("pointerup", ev => {
   if (!baslangic) return;
+  const e = konum(ev);
+  fare = { x: e.offsetX, y: e.offsetY };
   const h = atisHizi();
   topum.vx = h.vx; topum.vy = h.vy;
   elde = false; sayildi = false; baslangic = null;
