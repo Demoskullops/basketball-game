@@ -91,7 +91,7 @@ function adamCiz(x) {
 function potaCiz() {
   // --- Base and pole (behind the backboard) ---
   const direkX = 10.1;
-  ctx.fillStyle = "#333";
+  ctx.fillStyle = "#f5f5f5";
   ctx.fillRect(ekranX(direkX - 0.3), ekranY(0.12), 0.6 * M, 0.12 * M);   // base on the ground
   ctx.lineWidth = 5;
   ctx.beginPath();
@@ -172,7 +172,7 @@ function topResmi(x, y, r, aci, t) {
   ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2);
   ctx.fillStyle = t.renk;
   ctx.fill();
-  ctx.strokeStyle = "#333";
+  ctx.strokeStyle = "#f5f5f5";
   ctx.stroke();
   // seams
   ctx.strokeStyle = t.dikis;
@@ -236,7 +236,7 @@ function butonlar() {
 }
 
 function menuCiz() {
-  ctx.fillStyle = "#333";
+  ctx.fillStyle = "#f5f5f5";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   for (const b of butonlar()) {
@@ -262,16 +262,16 @@ function topButonlari() {
 }
 
 function topMenuCiz() {
-  ctx.fillStyle = "#333";
+  ctx.fillStyle = "#f5f5f5";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.font = (0.22 * M) + "px monospace";
   ctx.fillText("TOPUNU SEÇ", canvas.width / 2, 0.35 * M);
   for (const b of topButonlari()) {
-    ctx.strokeStyle = "#333";
+    ctx.strokeStyle = "#f5f5f5";
     ctx.strokeRect(b.x, b.y, b.g, b.h);
     topResmi(b.x + b.g / 2, b.y + 0.62 * M, 0.42 * M, 0, TOPLAR[b.sira]);
-    ctx.fillStyle = "#333";
+    ctx.fillStyle = "#f5f5f5";
     ctx.font = (0.2 * M) + "px monospace";
     ctx.fillText(TOPLAR[b.sira].ad, b.x + b.g / 2, b.y + 1.27 * M);
   }
@@ -302,16 +302,37 @@ function oyunuBaslat(secilen) {
 // 8) Collisions and scoring
 const DIREK_X = 9.5;
 const PANYA_X = DIREK_X - 0.1;
+const PANYA_KALINLIK = 0.06;   // backboard thickness (m)
 const CEMBER_Y = 3.05;
 const CEMBER_ON = DIREK_X - 0.6;
 const CEMBER_ARKA = DIREK_X - 0.15;
 
 function carpismalar(oncekiY) {
-  // backboard
-  if (topum.x + topum.r > PANYA_X && topum.y > 2.9 && topum.y < 3.95 && topum.vx > 0) {
-    panyaSesi(topum.vx);
-    topum.x = PANYA_X - topum.r;
-    topum.vx = -topum.vx * 0.6;
+    // backboard: a thin board from x = PANYA_X to PANYA_X + PANYA_KALINLIK, y = 2.9 to 3.95
+  if (topum.y > 2.9 && topum.y < 3.95) {
+    if (topum.x < PANYA_X && topum.x + topum.r > PANYA_X && topum.vx > 0) {            // front side
+      panyaSesi(topum.vx);
+      topum.x = PANYA_X - topum.r;
+      topum.vx = -topum.vx * 0.6;
+    } else if (topum.x > PANYA_X + PANYA_KALINLIK &&
+               topum.x - topum.r < PANYA_X + PANYA_KALINLIK && topum.vx < 0) {         // back side
+      panyaSesi(-topum.vx);
+      topum.x = PANYA_X + PANYA_KALINLIK + topum.r;
+      topum.vx = -topum.vx * 0.6;
+    }
+  }
+  // the 4 corners of the backboard act like small round edges (top and bottom of the board)
+  for (const [kx, ky] of [[PANYA_X, 3.95], [PANYA_X + PANYA_KALINLIK, 3.95],
+                          [PANYA_X, 2.9],  [PANYA_X + PANYA_KALINLIK, 2.9]]) {
+    const dx = topum.x - kx, dy = topum.y - ky;
+    const d = Math.hypot(dx, dy);
+    if (d < topum.r && d > 0) {
+      const nx = dx / d, ny = dy / d;
+      const hiz = topum.vx * nx + topum.vy * ny;
+      if (hiz < 0) { panyaSesi(-hiz); topum.vx -= 1.6 * hiz * nx; topum.vy -= 1.6 * hiz * ny; }
+      topum.x = kx + nx * topum.r;
+      topum.y = ky + ny * topum.r;
+    }
   }
   // front and back of the rim
   for (const ux of [CEMBER_ON, CEMBER_ARKA]) {
@@ -331,12 +352,13 @@ function carpismalar(oncekiY) {
     skor++;
     if (mod === "zaman" && !bitti) ekSure += BONUS;  // time bonus
     mesajZamani = performance.now();
+        alkisSesi();
     sayildi = true;
   }
 }
 
 function skorCiz() {
-  ctx.fillStyle = "#333";
+  ctx.fillStyle = "#f5f5f5";
   ctx.font = (0.3 * M) + "px monospace";
   ctx.textAlign = "right";
   ctx.fillText(String(skor).padStart(5, "0"), canvas.width - 20, 0.5 * M);
@@ -374,6 +396,7 @@ function topGuncelle(dt) {
       topum.vx *= 0.95;
     }
     carpismalar(oncekiY);
+        rakipCarpisma();
   }
 }
 
@@ -410,6 +433,7 @@ let sesler = null;   // audio engine (AudioContext)
 function sesBaslat() {
   if (!sesler) sesler = new AudioContext();
   if (sesler.state === "suspended") sesler.resume();
+    tribunKaydi.play().catch(() => {});        // start the background crowd
 }
 
 // Tone: a note that slides from frekans1 to frekans2 and fades out
@@ -452,9 +476,8 @@ function hisirti(frekans, sure, ses) {
 function guc(hiz) { return Math.min(1, hiz / 8); }
 
 function yerSesi(hiz) {
-  if (hiz < 1) return;                                 // too slow, no sound
-  ton(140, 50, 0.15, guc(hiz) * 0.8, "sine");          // dull "thud"
-  hisirti(800, 0.05, guc(hiz) * 0.3);
+  if (hiz < 1) return;                                   // too slow, no sound
+  kayitCal(topKaydi, guc(hiz), 0.95 + Math.random() * 0.1);  // tiny random pitch: no two bounces sound the same
 }
 function cemberSesi(hiz) {
   if (hiz < 0.5) return;
@@ -463,8 +486,7 @@ function cemberSesi(hiz) {
 }
 function panyaSesi(hiz) {
   if (hiz < 0.5) return;
-  ton(220, 120, 0.12, guc(hiz) * 0.6, "triangle");     // wooden "knock"
-  hisirti(1500, 0.06, guc(hiz) * 0.4);
+  kayitCal(topKaydi, guc(hiz) * 0.8, 0.7);               // same bounce, slower and deeper: hitting the board
 }
 function fileSesi(hiz) {
   hisirti(3500, 0.1 + 0.03 * hiz, 0.1 + guc(hiz) * 0.4);  // "swish"
@@ -544,6 +566,7 @@ canvas.addEventListener("pointerup", ev => {
   elde = false; sayildi = false; baslangic = null;
   atisZamani = performance.now();        // for the arm follow-through
   ziplamaSesi();
+    rakipTepki();
   clearTimeout(donusZamanlayici);
   donusZamanlayici = setTimeout(topuEleVer, 3000);
 });
@@ -566,6 +589,280 @@ function yorungeCiz() {
   ctx.setLineDash([]);
 }
 
+
+// 14) Defender (appears after 5 points)
+// Realistic NBA-like values: about 2.03 m tall, standing reach 2.6 m,
+// jump 45 cm at first, +7 cm every 5 points (max 80 cm), human reaction time.
+const rakip = { x: 11.5, z: 0, vz: 0, ziplama: null, aktif: false };
+let bloklandi = false;        // was the current shot already blocked?
+let blokZamani = -9999;       // for the "BLOK!" message
+let geldiZamani = -9999;      // for the "RAKİP GELDİ!" message
+
+function rakipVar() { return mod !== null && skor >= 5; }
+function rakipSeviye() { return Math.floor((skor - 5) / 5); }          // 0, 1, 2 ...
+function ziplamaYuksekligi() { return Math.min(0.45 + 0.07 * rakipSeviye(), 0.8); }
+function rakipMesafe() { return Math.max(1.0, 1.4 - 0.08 * rakipSeviye()); }  // guards closer every level
+
+// Called when the player releases the ball
+function rakipTepki() {
+  bloklandi = false;
+  if (!rakipVar()) return;
+  const tepki = Math.max(0.15, 0.25 - 0.02 * rakipSeviye());  // reaction time in seconds
+  rakip.ziplama = performance.now() + tepki * 1000;
+}
+
+function rakipGuncelle(dt) {
+  dt = Math.min(dt, 0.05);
+  if (!rakipVar()) { rakip.aktif = false; return; }
+  if (!rakip.aktif) {                       // first appearance: runs in from the right
+    rakip.aktif = true;
+    rakip.x = 11.5; rakip.z = 0; rakip.vz = 0; rakip.ziplama = null;
+    geldiZamani = performance.now();
+  }
+  // run towards his spot in front of the player (only while on the ground)
+  const hedef = adamX + rakipMesafe();
+  if (rakip.z === 0) {
+    const adim = 4 * dt;                    // running speed: 4 m/s
+    rakip.x += Math.max(-adim, Math.min(adim, hedef - rakip.x));
+  }
+  // jump: real projectile motion, takeoff speed from the jump height (v = √(2gh))
+  if (rakip.ziplama !== null && performance.now() >= rakip.ziplama && rakip.z === 0) {
+    rakip.vz = Math.sqrt(2 * YERCEKIMI * ziplamaYuksekligi());
+    rakip.ziplama = null;
+  }
+  if (rakip.z > 0 || rakip.vz > 0) {
+    rakip.vz -= YERCEKIMI * dt;
+    rakip.z += rakip.vz * dt;
+    if (rakip.z <= 0) { rakip.z = 0; rakip.vz = 0; }
+  }
+}
+
+// Closest point on segment A-B to point P
+function enYakinNokta(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay;
+  let t = ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy);
+  t = Math.max(0, Math.min(1, t));
+  return { x: ax + dx * t, y: ay + dy * t };
+}
+
+// Ball against the defender's arms, body and head
+function rakipCarpisma() {
+  if (!rakip.aktif || elde) return;
+  const x = rakip.x, z = rakip.z;
+  const parcalar = [   // [ax, ay, bx, by, thickness]
+    [x, z + 1.62, x - 0.25, z + 2.6, 0.04],   // left arm
+    [x, z + 1.62, x + 0.25, z + 2.6, 0.04],   // right arm
+    [x, z + 0.97, x, z + 1.62, 0.12],         // body
+    [x, z + 1.85, x, z + 1.85, 0.18]          // head (a segment of length 0 = a circle)
+  ];
+  for (const [ax, ay, bx, by, kalinlik] of parcalar) {
+    const p = (ax === bx && ay === by) ? { x: ax, y: ay }
+                                       : enYakinNokta(topum.x, topum.y, ax, ay, bx, by);
+    const dx = topum.x - p.x, dy = topum.y - p.y;
+    const d = Math.hypot(dx, dy);
+    const sinir = topum.r + kalinlik;
+    if (d < sinir && d > 0) {
+      const nx = dx / d, ny = dy / d;
+      const hiz = topum.vx * nx + topum.vy * ny;
+      if (hiz < 0) {
+        topum.vx -= 1.4 * hiz * nx;           // bounce off with 40% energy
+        topum.vy -= 1.4 * hiz * ny;
+        topum.vy += rakip.vz * 0.5;           // a rising hand pushes the ball up
+        if (!bloklandi) {
+          bloklandi = true;
+          blokZamani = performance.now();
+          blokSesi();
+        }
+      }
+      topum.x = p.x + nx * sinir;
+      topum.y = p.y + ny * sinir;
+    }
+  }
+}
+
+function blokSesi() {
+  ton(300, 120, 0.12, 0.6, "triangle");     // slap of the hand
+  hisirti(1200, 0.08, 0.5);
+}
+
+function rakipCiz() {
+  if (!rakip.aktif) return;
+  const x = rakip.x;
+  ctx.save();
+  ctx.translate(0, -rakip.z * M);
+  ctx.beginPath();
+  ctx.moveTo(ekranX(x - 0.22), ekranY(0)); ctx.lineTo(ekranX(x), ekranY(0.97));   // legs
+  ctx.lineTo(ekranX(x + 0.22), ekranY(0));
+  ctx.moveTo(ekranX(x), ekranY(0.97)); ctx.lineTo(ekranX(x), ekranY(1.62));        // body
+  ctx.moveTo(ekranX(x - 0.25), ekranY(2.6)); ctx.lineTo(ekranX(x), ekranY(1.62));  // arms up
+  ctx.lineTo(ekranX(x + 0.25), ekranY(2.6));
+  ctx.stroke();
+  ctx.beginPath();                                                                  // filled head
+  ctx.arc(ekranX(x), ekranY(1.85), 0.18 * M, 0, Math.PI * 2);
+  ctx.fillStyle = "#f5f5f5";
+  ctx.fill();
+  ctx.restore();
+  // texts
+  ctx.fillStyle = "#f5f5f5";
+  ctx.textAlign = "left";
+  ctx.font = (0.2 * M) + "px monospace";
+  ctx.fillText("RAKİP SEVİYE " + (rakipSeviye() + 1), 20, 0.85 * M);
+  ctx.textAlign = "center";
+  ctx.font = (0.3 * M) + "px monospace";
+  const simdi = performance.now();
+  if (simdi - geldiZamani < 1500) ctx.fillText("RAKİP GELDİ!", canvas.width / 2, 1.5 * M);
+  if (simdi - blokZamani < 1000) ctx.fillText("BLOK!", canvas.width / 2, 1.5 * M);
+}
+
+
+// 15) Arena background
+// Drawn once into hidden canvases, then copied every frame (fast).
+let arkaPlan = null;                  // stands, lights, floor
+let kalabalik = [null, null];         // crowd: [sitting, cheering]
+
+function katman() {                   // a hidden canvas the size of the screen
+  const c = document.createElement("canvas");
+  c.width = canvas.width; c.height = canvas.height;
+  return c;
+}
+
+function arenaHazirla() {
+  const W = canvas.width, H = canvas.height;
+  const tribunAlt = ZEMIN_Y - 0.85 * M;          // bottom of the stands
+  arkaPlan = katman();
+  const g = arkaPlan.getContext("2d");
+
+  // dark arena air
+  const hava = g.createLinearGradient(0, 0, 0, tribunAlt);
+  hava.addColorStop(0, "#05070f");
+  hava.addColorStop(1, "#141a33");
+  g.fillStyle = hava;
+  g.fillRect(0, 0, W, H);
+
+  // roof lights
+  for (let i = 0; i < 6; i++) {
+    const x = W * (i + 0.5) / 6;
+    g.fillStyle = "#fff";
+    g.beginPath(); g.arc(x, 0.15 * M, 0.04 * M, 0, Math.PI * 2); g.fill();
+  }
+
+  // retired jerseys hanging from the roof (numbers only, no logos)
+  [23, 24, 33, 8].forEach((no, i) => {
+    const x = W * (0.26 + i * 0.05), y = 0.08 * M, w = 0.26 * M, h = 0.32 * M;
+    g.fillStyle = i % 2 ? "#5b2a86" : "#e8e8e8";
+    g.fillRect(x, y, w, h);
+    g.fillStyle = i % 2 ? "#f2c81b" : "#5b2a86";
+    g.font = "bold " + (0.15 * M) + "px Arial";
+    g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText(no, x + w / 2, y + h / 2 + 0.03 * M);
+  });
+
+  // LED ribbon between upper and lower deck
+  const seritY = tribunAlt - 1.6 * M;
+  const led = g.createLinearGradient(0, 0, W, 0);
+  led.addColorStop(0, "#1d4ed8"); led.addColorStop(0.5, "#7c3aed"); led.addColorStop(1, "#f97316");
+  g.fillStyle = led;
+  g.fillRect(0, seritY, W, 0.12 * M);
+
+  // courtside LED boards
+  g.fillStyle = "#0b1a3a";
+  g.fillRect(0, tribunAlt, W, 0.4 * M);
+  g.fillStyle = led;
+  g.fillRect(0, tribunAlt + 0.15 * M, W, 0.1 * M);
+
+  // wooden floor
+  const parke = g.createLinearGradient(0, ZEMIN_Y - 0.45 * M, 0, H);
+  parke.addColorStop(0, "#9a5b2c");
+  parke.addColorStop(1, "#d49a5f");
+  g.fillStyle = parke;
+  g.fillRect(0, ZEMIN_Y - 0.45 * M, W, H);
+  g.strokeStyle = "rgba(0,0,0,0.12)";           // plank lines
+  g.lineWidth = 1;
+  for (let y = ZEMIN_Y - 0.45 * M; y < H; y += 0.08 * M) {
+    g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke();
+  }
+
+  // spotlight glow from the roof
+  for (const x of [W * 0.25, W * 0.75]) {
+    const isik = g.createRadialGradient(x, 0, 0, x, 0, 4 * M);
+    isik.addColorStop(0, "rgba(255,255,255,0.18)");
+    isik.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = isik;
+    g.fillRect(0, 0, W, H);
+  }
+
+  // crowd: same people twice, sitting and cheering (arms up, a bit higher)
+  const renkler = ["#e11d48", "#2563eb", "#f59e0b", "#16a34a", "#f8fafc", "#7c3aed", "#0f172a", "#f97316"];
+  const tenler = ["#f1c27d", "#e0ac69", "#c68642", "#8d5524", "#ffdbac"];
+  const insanlar = [];
+  const sira = 0.17 * M, aralik = 0.15 * M;
+  for (let y = tribunAlt - 0.1 * M; y > 1.2 * M; y -= sira) {
+    if (Math.abs(y - seritY) < 0.2 * M) continue;          // leave room for the LED ribbon
+    for (let x = Math.random() * aralik; x < W; x += aralik * (0.8 + Math.random() * 0.5)) {
+      insanlar.push({ x, y, renk: renkler[Math.floor(Math.random() * renkler.length)],
+                      ten: tenler[Math.floor(Math.random() * tenler.length)] });
+    }
+  }
+  for (let k = 0; k < 2; k++) {
+    kalabalik[k] = katman();
+    const c = kalabalik[k].getContext("2d");
+    for (const p of insanlar) {
+      const yukari = k === 1 ? 0.05 * M : 0;                // cheering people stand up
+      c.fillStyle = p.renk;
+      c.fillRect(p.x - 0.05 * M, p.y - 0.06 * M - yukari, 0.1 * M, 0.1 * M);  // shirt
+      if (k === 1) {                                         // arms up
+        c.fillRect(p.x - 0.06 * M, p.y - 0.17 * M - yukari, 0.02 * M, 0.1 * M);
+        c.fillRect(p.x + 0.04 * M, p.y - 0.17 * M - yukari, 0.02 * M, 0.1 * M);
+      }
+      c.fillStyle = p.ten;
+      c.beginPath(); c.arc(p.x, p.y - 0.1 * M - yukari, 0.035 * M, 0, Math.PI * 2); c.fill();
+    }
+    c.fillStyle = "rgba(5,8,20,0.55)";                       // dim the crowd so the game stands out
+    c.fillRect(0, 0, canvas.width, tribunAlt);
+  }
+}
+
+function arenaCiz() {
+  if (!arkaPlan || arkaPlan.width !== canvas.width || arkaPlan.height !== canvas.height) arenaHazirla();
+  ctx.drawImage(arkaPlan, 0, 0);
+  // after a basket the crowd jumps for 2 seconds, with camera flashes
+  const kutlama = performance.now() - mesajZamani < 2000;
+  const zipla = kutlama && Math.floor(performance.now() / 150) % 2 === 0;
+  ctx.drawImage(kalabalik[zipla ? 1 : 0], 0, 0);
+  if (kutlama) {
+    ctx.fillStyle = "#fff";
+    for (let i = 0; i < 15; i++) {
+      ctx.fillRect(Math.random() * canvas.width, Math.random() * (ZEMIN_Y - 1.5 * M), 3, 3);
+    }
+  }
+}
+
+// Applause: hundreds of short claps mixed into 2.5 seconds of sound
+function alkisSesi() {
+  alkisKaydi.currentTime = 0;                            // start from the beginning every basket
+  alkisKaydi.volume = 0.7;
+  alkisKaydi.play().catch(() => {});
+}
+
+
+// 16) Recorded sounds (mp3 files in the same folder as main.js)
+const topKaydi = new Audio("top.mp3");        // one ball bounce
+const alkisKaydi = new Audio("alkis.mp3");    // crowd cheering after a basket
+const tribunKaydi = new Audio("tribun.mp3");  // quiet crowd noise in the background
+tribunKaydi.loop = true;                      // plays over and over
+tribunKaydi.volume = 0.2;
+
+// Plays a copy of a recording, so the same sound can overlap itself
+function kayitCal(kayit, ses, hiz) {
+  const kopya = kayit.cloneNode();
+  kopya.volume = Math.max(0, Math.min(1, ses));
+  kopya.playbackRate = hiz;
+  kopya.preservesPitch = false;               // slower = deeper sound
+  kopya.play().catch(() => {});
+}
+
+
+
 // 13) Game loop
 let oncekiZaman = performance.now();
 function dongu() {
@@ -574,13 +871,16 @@ function dongu() {
   oncekiZaman = simdi;
   if (mod !== null && !bitti) topGuncelle(dt);
   fileGuncelle(dt);
+  rakipGuncelle(dt);
   sureKontrol();
 
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.strokeStyle = "#333";
+    arenaCiz();
+  ctx.strokeStyle = "#f5f5f5";
   ctx.lineWidth = 2;
   zeminCiz();
   adamCiz(adamX);
+    rakipCiz();
   potaCiz();
   topCiz();
   yorungeCiz();
